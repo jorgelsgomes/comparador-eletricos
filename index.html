@@ -175,6 +175,17 @@ dialog.comparison{width:min(1060px,calc(100% - 28px));max-height:91dvh}
 .hero h1 br{display:none}
 .hero-copy>p:not(.eye){margin-block:12px;max-width:660px}
 #comparador{margin-top:26px}
+
+/* A rolagem vertical é da página, não da tabela. */
+#cards.version-scroll,#ipva .tax-panel>.table-scroll{max-height:none;overflow-x:auto;overflow-y:visible}
+#comparador .version-wrap{overflow:clip}
+.catalog-pager{padding:14px 0;text-align:center}
+.catalog-pager button{min-height:42px;border:1px solid #bdd3cc;border-radius:8px;background:#f5fcf7;color:#195445;font-weight:750;padding:8px 14px}
+#selected:not([hidden]){position:sticky;top:0;z-index:8}
+@media(min-width:1120px){
+ #cards.version-scroll,#ipva .tax-panel>.table-scroll{overflow:visible}
+ .content:has(#selected:not([hidden])) .version-table thead th{top:56px}
+}
 </style>
 
 </head>
@@ -210,7 +221,7 @@ dialog.comparison{width:min(1060px,calc(100% - 28px));max-height:91dvh}
 <div id="selected" hidden class="selected" aria-live="polite"></div>
 <div id="mobileModels" aria-label="Lista de modelos"></div>
 <div class="version-wrap">
-<p id="versionHelp" class="table-tip">A foto e o nome ficam fixos à esquerda. Em telas estreitas, deslize a tabela para ver todas as colunas.</p>
+<p id="versionHelp" class="table-tip">Role a página para ver mais modelos. Em telas estreitas, deslize para o lado para ver todas as colunas.</p>
 <div id="cards" class="table-scroll version-scroll" tabindex="0" role="region" aria-label="Tabela de versões de carros elétricos" aria-describedby="versionHelp">
 <table class="version-table">
 <caption class="sr-only">Versões, equipamentos, rede e IPVA simulado</caption>
@@ -220,6 +231,7 @@ dialog.comparison{width:min(1060px,calc(100% - 28px));max-height:91dvh}
 </table>
 </div>
 </div>
+<div id="catalogPager" class="catalog-pager" hidden><button type="button" id="catalogMore" aria-controls="versionRows mobileModels">Carregar mais carros</button></div>
 </div>
 </div>
 </section>
@@ -407,14 +419,47 @@ if(typeof document!=='undefined'){
  }
  const mobileQuery=matchMedia('(max-width: 700px)');
  mobileQuery.addEventListener('change',e=>{if(e.matches)$('filterPanel').open=false;});
+ const batchSize=12;
+ let windowSize=batchSize, sortKey='', catalogRows=[], catalogTax={};
+ const pager=$('catalogPager');
+ const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+  if(entries.some(e=>e.isIntersecting)&&!pager.hidden)loadMore();
+ },{rootMargin:'0px 0px 240px 0px'}):null;
+ function syncPaging(){
+  const shown=Math.min(windowSize,catalogRows.length);
+  $('count').textContent=catalogRows.length===0?'0 de '+MODELS.length+' versões':shown<catalogRows.length?shown+' de '+catalogRows.length+' resultados exibidos':shown+' de '+MODELS.length+' '+(shown===1?'versão exibida':'versões exibidas');
+  pager.hidden=shown>=catalogRows.length;
+  observer?.unobserve(pager);
+  if(!pager.hidden)observer?.observe(pager);
+ }
+ function loadMore(manual=false){
+  if(pager.hidden)return;
+  const extra=catalogRows.slice(windowSize,windowSize+batchSize);
+  if(!extra.length)return;
+  $('versionRows').insertAdjacentHTML('beforeend',extra.map(m=>row(m,catalogTax)).join(''));
+  $('mobileModels').insertAdjacentHTML('beforeend',extra.map(mobileCard).join(''));
+  windowSize+=batchSize;
+  imgProblems($('versionRows'));imgProblems($('mobileModels'));
+  syncPaging();
+  if(manual){
+   const panel=mobileQuery.matches&&!$('comparador').classList.contains('mobile-table')?$('mobileModels'):$('cards');
+   panel.querySelector('[data-detail="'+MODELS.indexOf(extra[0])+'"]')?.focus();
+  }
+ }
+ $('catalogMore').addEventListener('click',()=>loadMore(true));
  function render(){
-  const f=getFilters(), tax=getTax(), rows=ordered(filtered(MODELS,f),$('sortBy').value,Number($('direction').value),tax);
-  $('count').textContent=rows.length+' de '+MODELS.length+' '+(rows.length===1?'versão exibida':'versões exibidas');
-  $('versionRows').innerHTML=rows.length?rows.map(m=>row(m,tax)).join(''):'<tr><td colspan="'+columns.length+'" class="empty"><strong>Nenhuma versão com esses filtros.</strong> <button data-reset type="button" class="quiet">Limpar filtros</button></td></tr>';
-  updateHeaders($('sortBy').value,Number($('direction').value));
+  const f=getFilters(), tax=getTax(), key=$('sortBy').value, direction=Number($('direction').value);
+  const nextKey=JSON.stringify([f,key,direction,...(key==='tax'||key==='total'?[tax]:[])]);
+  if(nextKey!==sortKey){windowSize=batchSize;sortKey=nextKey;}
+  const rows=ordered(filtered(MODELS,f),key,direction,tax);
+  catalogRows=rows;catalogTax=tax;
+  const visible=rows.slice(0,windowSize);
+  $('versionRows').innerHTML=visible.length?visible.map(m=>row(m,tax)).join(''):'<tr><td colspan="'+columns.length+'" class="empty"><strong>Nenhuma versão com esses filtros.</strong> <button data-reset type="button" class="quiet">Limpar filtros</button></td></tr>';
+  updateHeaders(key,direction);
   imgProblems($('versionRows'));
-  $('mobileModels').innerHTML=rows.length?rows.map(mobileCard).join(''):'<p class="empty">Nenhuma versão com esses filtros. <button data-reset type="button" class="quiet">Limpar filtros</button></p>';
+  $('mobileModels').innerHTML=visible.length?visible.map(mobileCard).join(''):'<p class="empty">Nenhuma versão com esses filtros. <button data-reset type="button" class="quiet">Limpar filtros</button></p>';
   imgProblems($('mobileModels'));
+  syncPaging();
   $('monthLabel').hidden=tax.scenario!=='later';
   $('taxNote').textContent=tax.scenario==='continuity'?'Cenário hipotético de continuidade da isenção integral para elétricos em PE. Não é garantia para os próximos cinco anos.':tax.scenario==='transition'?'Proposta não confirmada como lei: compra até 31/03/2027, sem cobrança em 2027. A partir de 2028, simula 2% nos anos em que a base superar R$ 150 mil.':'Substitutivo noticiado: compra de zero-km entre abril e dezembro de 2027, simulação de 1% proporcional aos meses restantes (inclui o mês escolhido) e 2% a partir de 2028, acima de R$ 150 mil de base.';
   $('taxRows').innerHTML=rows.length?rows.map(m=>{const {byYear,tax:totalIPVA,total}=simulate(m.price,tax);return '<tr><td>'+esc(m.name)+'</td>'+[m.price,...byYear,totalIPVA,total].map(v=>'<td>'+esc(v==null?'N/C':money(v))+'</td>').join('')+'</tr>';}).join(''):'<tr><td colspan="9">Nenhum veículo para simular com este recorte.</td></tr>';
