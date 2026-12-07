@@ -168,6 +168,13 @@ dialog.comparison{width:min(1060px,calc(100% - 28px));max-height:91dvh}
 .model-photo .thumb,.model-photo .cover-photo{object-fit:contain;object-position:center}
 .compare-table .model-photo{max-width:176px}
 @media(max-width:700px){.mobile-car .model-photo{aspect-ratio:1.74}.compare-table .model-photo{max-width:unset}}
+
+/* Abertura compacta, sem foto nem painel de estatísticas. */
+.hero-layout{display:block;min-height:0;padding:clamp(25px,4vw,48px) 0}
+.hero h1{font-size:clamp(2.15rem,4.1vw,4.2rem)}
+.hero h1 br{display:none}
+.hero-copy>p:not(.eye){margin-block:12px;max-width:660px}
+#comparador{margin-top:26px}
 </style>
 
 </head>
@@ -177,12 +184,8 @@ dialog.comparison{width:min(1060px,calc(100% - 28px));max-height:91dvh}
 <section class="hero"><div class="wrap hero-layout">
 <div class="hero-copy"><p class="eye"><i></i> PETROLINA · JUAZEIRO</p><h1>Qual elétrico<br>faz sentido <em>pra você?</em></h1>
 <p>Compare versões reais, confira os equipamentos e simule o IPVA em Pernambuco até 2031.</p><a class="primary" href="#comparador">Explorar versões</a></div>
-<div class="hero-art"><div class="ring"></div><img id="hero-car" alt="MG4 Urban Luxury em Prata Cyan" width="1050" height="487"><span>MG4 URBAN LUXURY · IMAGEM OFICIAL</span></div>
 </div></section>
 <div class="wrap">
-<section class="strip" aria-label="Visão geral">
-<div><strong id="totalModels">22</strong><span>versões no painel</span></div><div><strong id="lowPrice">R$ 118.990</strong><span>menor preço-base cadastrado</span></div><div><strong id="maxRange">358 km</strong><span>maior autonomia Inmetro cadastrada</span></div><div><strong>2027–2031</strong><span>simulação de IPVA</span></div>
-</section>
 <section id="comparador">
 <div class="section-title"><div><p class="eye">01 / CATÁLOGO</p><h2>Compare os modelos</h2></div><p>Selecione de 2 a 4 modelos para comparar. Em Mais informações você encontra fotos, fontes e histórico.</p></div>
 <details class="quick-panel"><summary>Comparações prontas</summary><div id="quickList" class="quick-list"></div><p>Abra uma seleção pronta ou monte a sua. <a href="https://www.eletricos.app/comparativo" target="_blank" rel="noopener noreferrer">Inspiração: Elétricos Brasil</a>.</p></details>
@@ -257,7 +260,6 @@ for (const m of MODELS) {
   for (const c of m.colors) c.image=EMBEDDED_ASSETS[c.image]||c.image;
 }
 for(const x of Object.values(THUMBNAILS)) x.src=EMBEDDED_ASSETS[x.src]||x.src;
-document.getElementById('hero-car').src=EMBEDDED_ASSETS['img/foto-0.webp'];
 
 
 'use strict';
@@ -531,9 +533,9 @@ if(typeof document!=='undefined'){
    if(dep!==null&&/^\d{1,2}(?:\.\d)?$/.test(dep)&&+dep<=50)$('dep').value=dep;
    if(month!==null&&/^([4-9]|1[0-2])$/.test(month))$('month').value=month;
  }
- $('totalModels').textContent=MODELS.length;
- $('lowPrice').textContent=money(Math.min(...MODELS.map(m=>m.price??Infinity)),false);
- $('maxRange').textContent=measure(Math.max(...MODELS.map(m=>m.range??0)),'km');
+
+
+
  render();
  if(fromLink.length>=2) compare();
 }
