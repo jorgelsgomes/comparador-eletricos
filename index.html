@@ -267,6 +267,7 @@ dialog.comparison{width:min(1060px,calc(100% - 28px));max-height:91dvh}
 <div class="tax-controls br-tax-controls">
 <label>Estado de registro<select id="taxUF" aria-label="Estado de registro"></select></label>
 <label>Ano da compra<input id="buyYear" type="number" min="2026" max="2031" value="2027" step="1"></label>
+<label id="peMonthField" hidden>Mês da primeira compra (PE)<select id="peMonth" aria-describedby="taxNote"><option value="">Não informado</option><option value="1">Janeiro</option><option value="2">Fevereiro</option><option value="3">Março</option><option value="4">Abril</option><option value="5">Maio</option><option value="6">Junho</option><option value="7">Julho</option><option value="8">Agosto</option><option value="9">Setembro</option><option value="10">Outubro</option><option value="11">Novembro</option><option value="12">Dezembro</option></select></label>
 <label>Desvalorização anual (%)<input id="dep" type="number" min="0" max="50" value="5" step="0.5"></label>
 </div>
 <fieldset id="taxYears" class="tax-years"><legend>Anos para incluir no cálculo</legend></fieldset>
@@ -281,7 +282,7 @@ dialog.comparison{width:min(1060px,calc(100% - 28px));max-height:91dvh}
 </details>
 <p id="taxNote" class="callout" role="status"></p>
 <details class="method uf-rule-panel"><summary>Isenções e faixas dos 26 estados e do DF</summary><div class="table-scroll uf-rules-scroll" tabindex="0" role="region" aria-label="Regras de IPVA por estado"><table class="uf-rules"><thead><tr><th scope="col">Estado</th><th scope="col">Benefício</th><th scope="col">Faixa e condições</th></tr></thead><tbody id="ufRules"></tbody></table></div></details>
-<details class="method"><summary>Como a estimativa funciona</summary><p>O preço cadastrado é o ponto de partida. A base estimada cai a partir do ano seguinte à compra. O total soma só os anos marcados; períodos anteriores à compra ficam fora. A base oficial da UF, o mês de compra, benefícios individuais e mudanças legislativas podem alterar a cobrança. Propostas não são tratadas como lei.</p><p>Triagem nacional em 07/12/2026. Quando o regime futuro não foi confirmado, o resultado é uma projeção da regra atual ou fica como N/C. Preço sem confirmação também fica como N/C.</p></details>
+<details class="method"><summary>Como a estimativa funciona</summary><p>O preço cadastrado é o ponto de partida. A base estimada cai a partir do ano seguinte à compra. O total soma só os anos marcados; períodos anteriores à compra ficam fora. A base oficial da UF, o mês de compra, benefícios individuais e mudanças legislativas podem alterar a cobrança. Propostas não são tratadas como lei.</p><p>Triagem nacional em 07/12/2026. Pernambuco atualizado conforme a <a href="https://www.sefaz.pe.gov.br/Legislacao/Tributaria/Documents/legislacao/Leis_Tributarias/1992/Lei10849_92.htm" target="_blank" rel="noopener">Lei 19.361/2026 (SEFAZ-PE)</a>. Quando o regime futuro não foi confirmado, o resultado é uma projeção da regra atual ou fica como N/C. Preço sem confirmação também fica como N/C.</p></details>
 <div class="table-scroll tax-results" tabindex="0" role="region" aria-label="Projeção de imposto por ano"><table><thead><tr id="taxHead"></tr></thead><tbody id="taxRows"></tbody></table></div>
 <p id="taxLimitNote"></p>
 </div></section>
@@ -323,7 +324,7 @@ const IPVA_BR = (() => {
   MT: ['Mato Grosso','Isenção inicial condicionada','3% na regra de passeio. A primeira tributação pode ser isenta na compra de zero km elegível em concessionária de MT até 31/12/2028.'],
   PA: ['Pará','Isenção até um valor','Isenção para novos ou usados cujo valor na nota fiscal original do zero km seja até R$ 150 mil. Fora da isenção: 2,5% da base anual.'],
   PB: ['Paraíba','Isento','O automóvel exclusivamente elétrico é isento, se atendidos os requisitos aplicáveis.'],
-  PE: ['Pernambuco','Isento na regra vigente','O automóvel exclusivamente elétrico é isento se atendidas as condições fiscais. Proposta de cobrança futura não é tratada como lei.'],
+  PE: ['Pernambuco','Isenção em transição','Até 31/03/2027, isenção se elegível. A partir de 01/04/2027, isenção se elegível e base de até R$ 150 mil. Acima do limite: 1% para fatos geradores de abril a dezembro de 2027 e 2% a partir de 2028, sobre a base integral (Lei 19.361/2026).'],
   PI: ['Piauí','Alíquota de BEV','1% para veículo movido exclusivamente a energia elétrica.'],
   PR: ['Paraná','Tributado','1,9% para automóvel na regra geral a partir de 2026.'],
   RJ: ['Rio de Janeiro','Alíquota de BEV','0,5% para automóvel que utilize motor elétrico.'],
@@ -386,7 +387,16 @@ const IPVA_BR = (() => {
      const invoice=Number.isFinite(o.initialInvoice)?o.initialInvoice:o.firstOwner===true?purchasePrice:null;
      return invoice==null?null:invoice<=150000?choose(o.eligible,0,.025):.025;
     }
-    case 'PE':return choose(o.eligible,0,.024);
+    case 'PE':{
+      const first=age===0&&o.firstOwner===true;
+      const month=peMonth(o);
+      if(year===2026)return choose(o.eligible,0,.024);
+      if(n<=150000)return choose(o.eligible,0,.024);
+      if(year>=2028)return .02;
+      // Eventos de 2027 fora do cenário padrão de primeira aquisição exigem confirmação.
+      if(!first||month===null)return null;
+      return month>=4?.01:choose(o.eligible,0,.024);
+     }
     case 'RN':return year<=2026?.01:.015;
     case 'RO':return age===0?choose(yesNo(o.firstOwner,o.local,o.eligible),.01,.03):.03;
     case 'RR':return null;
@@ -403,7 +413,10 @@ const IPVA_BR = (() => {
     default:return null;
    }
  }
- function simulate(price,opts={}){
+   function peMonth(o){
+    return Number.isInteger(o.purchaseMonth)&&o.purchaseMonth>=1&&o.purchaseMonth<=12?o.purchaseMonth:null;
+  }
+  function simulate(price,opts={}){
    const uf=stateKey(opts.uf??'PE');
    const selected=Array.isArray(opts.years)?opts.years.map(Number).filter(y=>years.includes(y)):years.slice(1);
    const buyYear=years.includes(Number(opts.buyYear))?Number(opts.buyYear):2027;
@@ -413,7 +426,12 @@ const IPVA_BR = (() => {
    const active=selected.map(y=>y>=buyYear);
    const base=selected.map((y,i)=>active[i]&&hasPrice?moneyRound(price*(1-dep)**(y-buyYear)):null);
    const rates=base.map((n,i)=>n===null||uf===null||opts.personal===false?null:rate(uf,selected[i],n,o,price));
-   const byYear=rates.map((r,i)=>r===null?null:moneyRound(base[i]*r));
+       const byYear=rates.map((r,i)=>{
+      if(r===null)return null;
+      if(uf!=='PE'||selected[i]!==buyYear||r===0||o.firstOwner===false)return moneyRound(base[i]*r);
+      const month=peMonth(o);
+      return o.firstOwner===true&&month!==null?moneyRound(base[i]*r*(13-month)/12):null;
+    });
    const tax=!active.includes(true)||byYear.some((v,i)=>active[i]&&v===null)?null:moneyRound(byYear.reduce((sum,x)=>sum+(x??0),0));
    return {byYear,tax,total:tax===null?null:moneyRound(price+tax),base,rates};
  }
@@ -619,7 +637,7 @@ if(typeof document!=='undefined'){
  const imgProblems=(root=document)=>root.querySelectorAll('img').forEach(img=>{if(img.id==='gallery-img'||img.closest('.hero-art'))return;const missing=()=>{img.replaceWith(Object.assign(document.createElement('span'),{innerHTML:placeholder}));};img.addEventListener('error',missing,{once:true});if(img.complete&&!img.naturalWidth)missing();});
  const link=(url,label)=>url?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(label)+'</a>':'';
  const chip=(s,c='neutral')=>'<span class="chip '+c+'">'+esc(s)+'</span>';
- const getTax=()=>({uf:$('taxUF').value,dep:Math.max(0,Math.min(50,n('dep')??5))/100,years:chosenYears(),buyYear:sellingYear(),local:tri('taxLocal'),eligible:tri('taxEligible'),manufacturedLocally:tri('taxMade'),firstOwner:tri('taxFirst'),personal:true});
+ const getTax=()=>({uf:$('taxUF').value,dep:Math.max(0,Math.min(50,n('dep')??5))/100,years:chosenYears(),buyYear:sellingYear(),purchaseMonth:Number($('peMonth').value)||null,local:tri('taxLocal'),eligible:tri('taxEligible'),manufacturedLocally:tri('taxMade'),firstOwner:tri('taxFirst'),personal:true});
  const opts=(ids,fun)=>Object.fromEntries(ids.split(' ').map(k=>[k,fun(k)]));
  function getFilters(){return {...opts('query brand camera adas spare v2l network availability',k=>$(k).value.trim()),...opts('minPrice maxPrice minRange minPower minTrunk minWatts',n)}}
  const columns = [
@@ -738,7 +756,9 @@ if(typeof document!=='undefined'){
  let previousUF='';
  function renderTax(rows,tax){
   const rule=states[tax.uf];
-  $('taxNote').textContent=rule.name+' · '+rule.rule+(tax.years.length?' A coluna soma: '+tax.years.join(', ')+'.':' Selecione um ano para calcular.');
+     $('peMonthField').hidden=tax.uf!=='PE'||tax.firstOwner!==true;
+   const peNote=tax.uf==='PE'?' Informe o mês da primeira compra 0 km para estimar o imposto proporcional. Em 2027, usado acima do limite fica como N/C: confirme a transição com a SEFAZ-PE. Para a compra até março, a estimativa se refere à aquisição; eventual cobrança posterior deve ser confirmada. A base projetada não substitui o valor venal oficial.':'';
+   $('taxNote').textContent=rule.name+' · '+rule.rule+peNote+(tax.years.length?' A coluna soma: '+tax.years.join(', ')+'.':' Selecione um ano para calcular.');
   if(previousUF!==tax.uf){
    $('ufRules').innerHTML=stateSorted.map(([uf,entry])=>'<tr data-current="'+(uf===tax.uf)+'"><th scope="row"><button type="button" class="quiet" data-uf="'+uf+'">'+esc(entry.name)+' ('+uf+')</button></th><td>'+esc(entry.status)+'</td><td>'+esc(entry.rule)+'</td></tr>').join('');
    previousUF=tax.uf;
@@ -813,7 +833,7 @@ if(typeof document!=='undefined'){
    $('dialog').classList.add('comparison');
    $('copyComparison').onclick=async()=>{
      const u=new URL(location.href);
-     u.search=new URLSearchParams({comparar:ms.map(m=>slug(m.name)).join(','),uf:tr.uf,anos:tr.years.join(','),compra:String(tr.buyYear),dep:String(Math.round(tr.dep*1000)/10),local:$('taxLocal').value,elegivel:$('taxEligible').value,fabricado:$('taxMade').value,primeiro:$('taxFirst').value}).toString();u.hash='comparador';
+     u.search=new URLSearchParams({comparar:ms.map(m=>slug(m.name)).join(','),uf:tr.uf,anos:tr.years.join(','),compra:String(tr.buyYear),...(tr.uf==='PE'&&tr.purchaseMonth?{mes:String(tr.purchaseMonth)}:{}),dep:String(Math.round(tr.dep*1000)/10),local:$('taxLocal').value,elegivel:$('taxEligible').value,fabricado:$('taxMade').value,primeiro:$('taxFirst').value}).toString();u.hash='comparador';
      try{
        await navigator.clipboard.writeText(u.href);
        $('compareCount').textContent='Link copiado.';
@@ -842,7 +862,7 @@ if(typeof document!=='undefined'){
  $('query').addEventListener('input',render);
  $('filters').addEventListener('reset',()=>{ $('query').value='';setTimeout(render,0); });
  $('filters').addEventListener('submit',e=>e.preventDefault());
- ['direction','buyYear','dep','taxLocal','taxEligible','taxMade','taxFirst'].forEach(k=>$(k).addEventListener('input',render));
+ ['direction','buyYear','peMonth','dep','taxLocal','taxEligible','taxMade','taxFirst'].forEach(k=>$(k).addEventListener('input',render));
  $('sortBy').addEventListener('input',()=>{$('direction').value=$('sortBy').value==='sales'?'-1':'1';render();});
  $('close').onclick=()=>$('dialog').close();
  $('dialog').addEventListener('click',e=>{if(e.target===$('dialog'))$('dialog').close();});
@@ -887,7 +907,9 @@ if(typeof document!=='undefined'){
      if(y.some(x=>yearsChoices.includes(+x)))yearInputs.forEach(b=>{b.checked=y.includes(b.value);});
    }
    const buy=incoming.get('compra'), dep=incoming.get('dep');
-   if(yearsChoices.includes(+buy))$('buyYear').value=buy;
+       if(yearsChoices.includes(+buy))$('buyYear').value=buy;
+    const mes=incoming.get('mes');
+    if(/^(?:[1-9]|1[0-2])$/.test(mes??''))$('peMonth').value=mes;
    if(dep!==null&&/^\d{1,2}(?:\.\d)?$/.test(dep)&&+dep<=50)$('dep').value=dep;
    for(const [key,id] of [['local','taxLocal'],['elegivel','taxEligible'],['fabricado','taxMade'],['primeiro','taxFirst']]){
      const v=incoming.get(key);if(['','yes','no'].includes(v))$(id).value=v;
