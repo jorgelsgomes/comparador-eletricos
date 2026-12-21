@@ -15,3 +15,16 @@ test('ORA 5 usa autonomia Inmetro e situação comercial da versão correta',()=
  assert.match(bev45.specSources.range,/^https:\/\/www\.gwmmotors\.com\.br\//);
  assert.equal(bev58.range,349);
 });
+
+test('ORA 5 BEV45 usa equipamentos confirmados no catálogo brasileiro',()=>{
+ const bev45=model('GWM Ora 5 BEV45');
+ assert.equal(bev45.camera,'540°');
+ assert.equal(bev45.spare,'Temporário');
+ assert.equal(bev45.v2l,'Sim');
+ assert.equal(bev45.watts,6000);
+ assert.equal(bev45.range,293);
+ assert.equal(bev45.battery,45.3);
+ assert.equal(bev45.trunkNum,362);
+ assert.match(bev45.note,/limite.*adaptador homologado/);
+ for (const key of ['camera','spare','v2l','watts']) assert.match(bev45.specSources[key],/ora-5-bev45\/gwm-ficha-tecnica\.pdf/);
+});
